@@ -18,6 +18,7 @@ import { defaultHabitValues } from "@mock/habits";
 
 export default function HomeHero() {
   const [mood, setMood] = useState<MoodId | null>(null);
+  const [pendingMood, setPendingMood] = useState<MoodId | null>(null);
   const [habitValues, setHabitValues] = useState<Record<string, HabitValue>>(defaultHabitValues);
   const [sleep, setSleep] = useState<SleepValues>({ hours: 0, quality: 0 });
   const [symptoms, setSymptoms] = useState<SymptomsValues>({ energy: 5, pain: 0 });
@@ -46,6 +47,27 @@ export default function HomeHero() {
   function showToast(type: "success" | "error", message: string) {
     setToast({ type, message });
     setTimeout(() => setToast(null), 3000);
+  }
+
+  async function handleConfirmMood(confirmedMood: MoodId) {
+    setMood(confirmedMood);
+    setPendingMood(null);
+    const moodValue = moods.findIndex((m) => m.id === confirmedMood) * 2.5;
+    try {
+      await upsert({
+        date: todayIsoDate(),
+        sleepHours: sleep.hours,
+        sleepQuality: sleep.quality,
+        energy: symptoms.energy,
+        pain: symptoms.pain,
+        mood: moodValue,
+        notes,
+        habits: habitValues,
+      });
+      showToast("success", "✅ Estado de humor guardado");
+    } catch {
+      showToast("error", "❌ No se pudo guardar. Inténtalo de nuevo.");
+    }
   }
 
   async function handleAddNote() {
@@ -94,7 +116,37 @@ export default function HomeHero() {
             Bienvenido a tu diario de gestión de salud, estado de ánimo y hábitos
           </p>
         </div>
-        <MoodPicker value={mood} onChange={setMood} />
+        <MoodPicker value={mood} onChange={setPendingMood} />
+
+        {pendingMood !== null && (() => {
+          const selected = moods.find((m) => m.id === pendingMood)!;
+          return (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
+              <div className="mx-4 w-full max-w-sm rounded-3xl bg-surface p-6 shadow-xl">
+                <div className="mb-4 text-center">
+                  <div className="text-5xl mb-3">{selected.emoji}</div>
+                  <p className="text-base font-semibold text-textPrimary">
+                    ¿Registrar <span className={selected.text}>{selected.label}</span> como tu estado de hoy?
+                  </p>
+                </div>
+                <div className="flex gap-3 mt-6">
+                  <button
+                    onClick={() => setPendingMood(null)}
+                    className="flex-1 rounded-2xl border border-textSecondary/20 py-3 text-sm font-semibold text-textSecondary transition hover:bg-textSecondary/10"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    onClick={() => void handleConfirmMood(pendingMood)}
+                    className={`flex-1 rounded-2xl py-3 text-sm font-semibold text-white transition ${selected.btnBg} hover:opacity-90`}
+                  >
+                    Confirmar
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
       </div>
 
       <HabitsPicker values={habitValues} onChange={setHabitValues} />
